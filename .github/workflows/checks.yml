@@ -5,15 +5,24 @@ on:
   push:
     branches: ["main"]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   typos:
     runs-on: ubuntu-latest
     name: check misspelling by typos
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: cachix/install-nix-action@v31
       - name: Run typos command
-        shell: nix shell nixpkgs#typos --quiet --command bash {0}
+        shell: nix shell --inputs-from . nixpkgs#typos --quiet --command bash {0}
         run: typos --hidden --exclude .git --format brief
 
   cocogitto:
@@ -23,9 +32,11 @@ jobs:
     if: github.ref == 'refs/heads/main'
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: cachix/install-nix-action@v31
       - name: Check the latest commit message
-        shell: nix shell nixpkgs#cocogitto --quiet --command bash {0}
+        shell: nix shell --inputs-from . nixpkgs#cocogitto --quiet --command bash {0}
         run: cog check HEAD..HEAD
 
   rumdl:
@@ -33,9 +44,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: cachix/install-nix-action@v31
       - name: Run rumdl command
-        shell: nix shell nixpkgs#rumdl --quiet --command bash {0}
+        shell: nix shell --inputs-from . nixpkgs#rumdl --quiet --command bash {0}
         run: rumdl check .
 
   tflint:
@@ -43,9 +56,11 @@ jobs:
     name: lint opentofu code by tflint
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: cachix/install-nix-action@v31
       - name: Run tflint command
-        shell: nix shell nixpkgs#tflint --quiet --command bash {0}
+        shell: nix shell --inputs-from . nixpkgs#tflint --quiet --command bash {0}
         run: tflint --chdir ./infra --recursive
 
   tofu-fmt:
@@ -56,9 +71,11 @@ jobs:
         working-directory: ./infra
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: cachix/install-nix-action@v31
       - name: Run OpenTofu commands
-        shell: nix shell nixpkgs#opentofu --quiet --command bash {0}
+        shell: nix shell --inputs-from .. nixpkgs#opentofu --quiet --command bash {0}
         run: tofu fmt -check -diff -recursive
 
   tofu-test:
@@ -69,9 +86,11 @@ jobs:
         working-directory: ./infra
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: cachix/install-nix-action@v31
       - name: Run OpenTofu commands
-        shell: nix shell nixpkgs#opentofu --quiet --command bash {0}
+        shell: nix shell --inputs-from .. nixpkgs#opentofu --quiet --command bash {0}
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
@@ -84,12 +103,14 @@ jobs:
     name: use trivy to scan files
     runs-on: ubuntu-latest
     permissions:
-      security-events: write
+      security-events: write # required to upload SARIF results to the Security tab
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: cachix/install-nix-action@v31
       - name: Run Trivy vulnerability scanner in repo mode
-        shell: nix shell nixpkgs#trivy --quiet --command bash {0}
+        shell: nix shell --inputs-from . nixpkgs#trivy --quiet --command bash {0}
         run: |
           trivy --quiet fs . \
             --output trivy-fs-results.sarif \
@@ -113,3 +134,15 @@ jobs:
         with:
           sarif_file: trivy-config-results.sarif
           category: trivy-config-scan
+
+  zizmor:
+    name: lint github actions by zizmor
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v31
+      - name: Run zizmor command
+        shell: nix shell --inputs-from . nixpkgs#zizmor --quiet --command bash {0}
+        run: zizmor --persona=pedantic .github
